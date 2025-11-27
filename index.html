@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="fa">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>فلش کارت من — PWA</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#2b7cff">
+<style>
+:root{
+  --blue:#2978ff; --pink:#ff6fa8; --green:#2ecc71; --purple:#9b59b6;
+  --bg:#f2f4fb; --card-bg:#ffffff; --pad:16px; --radius:12px;
+  --shadow:0 6px 18px rgba(10,10,20,0.08);
+}
+*{box-sizing:border-box}
+body{font-family:Tahoma, Arial; direction:rtl; margin:0; background:var(--bg); color:#111; -webkit-font-smoothing:antialiased;}
+.container{max-width:980px; margin:12px auto; padding:12px;}
+.app-header{display:flex; align-items:center; justify-content:space-between; gap:12px}
+.title {display:flex; align-items:center; gap:10px}
+.title h1{margin:0;font-size:20px}
+.menu-btn{background:none;border:0;font-size:26px;cursor:pointer;padding:6px 10px}
+.menu-panel{position:absolute; top:60px; right:16px; background:#fff; border-radius:14px; box-shadow:var(--shadow); padding:8px; display:none; z-index:9999; min-width:180px}
+.menu-panel button{display:block; width:100%; text-align:right; background:none; border:0; padding:10px; font-size:15px; cursor:pointer; color:#333}
+.menu-panel button:hover{background:#f6f7ff}
+
+/* page containers */
+.page{padding:14px; border-radius:14px; margin-top:12px; background:linear-gradient(135deg,#fff,#fbfdff); box-shadow:var(--shadow);}
+.page-decks{background:linear-gradient(135deg,#fff4f8,#f3eaff)}
+.page-deck-view{background:linear-gradient(135deg,#f2fffa,#e7fff1)}
+.page-quick{background:linear-gradient(135deg,#f9fffb,#f0f8ff)}
+.page-today{background:linear-gradient(135deg,#fef7ff,#f4f1ff)}
+
+/* cards and inputs */
+.card{background:var(--card-bg); border-radius:12px; padding:14px; box-shadow:var(--shadow); margin-bottom:12px}
+.row{display:flex; gap:12px; flex-wrap:wrap}
+.col{flex:1; min-width:220px}
+input, textarea, select, button{font:inherit}
+input, select {padding:10px; border-radius:10px; border:1px solid #ddd; width:100%; background:#fbfbff}
+textarea{padding:12px; border-radius:10px; border:1px solid #ddd; width:100%; min-height:110px; resize:vertical; background:#fbfbff; line-height:1.5}
+input:focus, textarea:focus{outline:none; border-color:var(--blue); background:#fff}
+
+/* buttons */
+button{padding:10px 14px; border-radius:10px; border:0; background:var(--blue); color:#fff; cursor:pointer}
+button.ghost{background:#fff; border:1px solid var(--blue); color:var(--blue)}
+button.icon-btn{padding:8px 10px; font-size:14px}
+.small{font-size:13px; color:#666}
+
+/* deck list */
+.deckItem{display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px; border-radius:10px; background:#fff; box-shadow:0 4px 10px rgba(0,0,0,0.04); margin-bottom:10px}
+.deckMeta{display:flex; gap:10px; align-items:center}
+
+/* collapsible cards list */
+.collapsible { margin-top:10px; }
+.collapsible .coll-head{display:flex; justify-content:space-between; align-items:center; cursor:pointer; padding:10px; border-radius:10px; background:linear-gradient(90deg,#fff,#fbfbff)}
+.collapsible .coll-body{padding:10px; margin-top:8px}
+.deck-card-item{padding:10px; border-radius:10px; background:#fff; box-shadow:0 4px 8px rgba(10,10,10,0.04); margin-bottom:8px; display:flex; justify-content:space-between; align-items:center}
+
+/* study area modal-like (shared) */
+#studyArea{position:fixed; left:0; right:0; top:0; bottom:0; display:none; align-items:center; justify-content:center; z-index:2000; padding:20px}
+#studyInner{width:100%; max-width:720px; background:linear-gradient(135deg,#ffffff,#fbfdff); border-radius:14px; padding:20px; box-shadow:0 12px 40px rgba(0,0,0,0.2)}
+#question{font-size:22px; white-space:pre-line; text-align:center; margin-bottom:10px}
+#answer{font-size:18px; white-space:pre-line; text-align:center; margin-top:12px}
+#ratingBtns{display:flex; gap:8px; justify-content:center; margin-top:14px}
+#ratingBtns button{width:48px; padding:10px; border-radius:10px}
+#ratingBtns button.selected{background:var(--green); color:#fff}
+#studyFinishedMsg{display:none; text-align:center; font-weight:700; color:var(--blue); margin-top:10px}
+
+/* quick/today navigation */
+.quick-controls{display:flex; gap:8px; justify-content:center; margin-top:12px}
+.small-muted{font-size:13px; color:#888; text-align:center; margin-top:8px}
+
+/* responsive */
+@media(max-width:720px){
+  .row{flex-direction:column}
+  .menu-panel{left:8px; right:auto}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="app-header">
+    <div class="title">
+      <h1>فلش کارت من</h1>
+      <div class="small" style="margin-right:8px">آفلاین • آماده نصب</div>
+    </div>
+    <div>
+      <button class="menu-btn" id="menuBtn">⋮</button>
+      <div class="menu-panel" id="menuPanel" aria-hidden="true">
+        <button id="navDecksBtn">دِک‌ها</button>
+        <button id="navDeckViewBtn">مرور دِک</button>
+        <button id="navQuickBtn">مرور سریع</button>
+        <button id="navTodayBtn">مرور امروز</button>
+        <button id="navExportBtn">اکسپورت JSON</button>
+        <button id="navImportBtn">ایمپورت JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- settings small -->
+  <div class="card small" style="display:flex; justify-content:space-between; align-items:center; gap:12px">
+    <div>
+      <label>آستانهٔ mastery: </label>
+      <select id="masteryScore">
+        <option value="5">5 — بسیار آسان</option>
+        <option value="4">4 — آسان</option>
+      </select>
+      <span class="small" style="margin-right:12px">تکرار فوری حداکثر: <strong id="maxAttemptsLabel">6</strong></span>
+    </div>
+    <div class="small">نکته: کارت‌هایی که نمرهٔ کمتر از آستانه بگیرند، همان روز تکرار می‌شوند تا وقتی خیلی آسان شوند.</div>
+  </div>
+
+  <!-- PAGE: Decks -->
+  <div id="pageDecks" class="page page-decks">
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h3>دِک‌ها</h3>
+          <div id="decksList"></div>
+          <div style="margin-top:10px" class="row">
+            <input id="newDeckName" placeholder="اسم دِک جدید..." />
+            <button id="createDeckBtn">ایجاد دِک</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4>ایمپورت / اکسپورت</h4>
+          <div class="row">
+            <button id="exportBtn" class="ghost">اکسپورت JSON</button>
+            <input id="importFile" type="file" accept="application/json" style="flex:1"/>
+            <button id="importBtn" class="ghost">بارگذاری</button>
+          </div>
+          <div class="small" style="margin-top:8px">اکسپورت شامل تمام دِک‌ها و وضعیت مرور است.</div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="card">
+          <h4>راهنمای سریع</h4>
+          <ul class="small">
+            <li>برای مشاهده کارت‌ها روی دِک کلیک کن یا دکمهٔ «باز کردن» را بزن.</li>
+            <li>در مرور دِک، کارت‌هایی که سخت بودند همان روز دوباره نشان داده می‌شوند تا خیلی آسان شوند.</li>
+            <li>مرور سریع تمام کارت‌های دِک را با دکمه‌های قبلی/بعدی نمایش می‌دهد.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: Deck View (collapsible list & add card) -->
+  <div id="pageDeckView" class="page page-deck-view hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center">
+        <div>
+          <h3 id="deckViewTitle">مرور دِک</h3>
+          <div class="small">کارت‌های آماده: <span id="deckDueCount">0</span></div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center">
+          <button id="startDeckStudyBtn" class="ghost">شروع مرور دِک</button>
+          <button id="openAllCardsBtn" class="ghost">مشاهدهٔ همه کارت‌ها</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="card">
+        <h4>افزودن کارت</h4>
+        <input id="cardQ" placeholder="سوال (چند خطی)"/>
+        <textarea id="cardA" placeholder="پاسخ (چند خطی)"></textarea>
+        <div style="margin-top:8px" class="row">
+          <button id="addCardBtn">افزودن کارت</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" id="deckCardsListContainer">
+        <!-- collapsible groups per deck -->
+        <div id="deckCardsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE: Quick Review -->
+  <div id="pageQuick" class="page page-quick hidden">
+    <div class="card" id="quickCardArea">
+      <h3 id="quickTitle">مرور سریع</h3>
+      <div id="quickMeta" class="small-muted"></div>
+      <div style="min-height:160px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px;">
+        <div id="quickQuestion" style="font-size:20px; text-align:center; white-space:pre-line"></div>
+        <div id="quickAnswer" class="hidden" style="font-size:18px; margin-top:10px; white-space:pre-line"></div>
+      </div>
+      <div class="quick-controls">
+        <button id="quickPrev" class="ghost">قبلی</button>
+        <button id="quickShow" class="ghost">نمایش پاسخ</button>
+        <button id="quickNext" class="ghost">بعدی</button>
+      </div>
+      <div class="small-muted" id="quickIndexLabel"></div>
+    </div>
+  </div>
+
+  <!-- PAGE: Today -->
+  <div id="pageToday" class="page page-today hidden">
+    <div class="card">
+      <h3>مرور کارت‌های امروز</h3>
+      <div class="small">فقط کارت‌هایی که موعد آن‌ها امروز یا قبل از الان هستند نمایش داده می‌شوند.</div>
+      <div style="margin-top:12px; min-height:140px;">
+        <div id="todayQuestion" style="font-size:20px; text-align:center; white-space:pre-line"></div>
+        <div id="todayAnswer" class="hidden" style="font-size:18px; text-align:center; margin-top:10px; white-space:pre-line"></div>
+        <div class="quick-controls" style="margin-top:12px">
+          <button id="todayPrev" class="ghost">قبلی</button>
+          <button id="todayShow" class="ghost">نمایش پاسخ</button>
+          <button id="todayNext" class="ghost">بعدی</button>
+        </div>
+        <div class="small-muted" id="todayIndexLabel" style="margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Shared Study Modal/Overlay -->
+<div id="studyArea">
+  <div id="studyInner">
+    <div id="question"></div>
+    <div id="answer" class="hidden"></div>
+    <div id="ratingBtns" class="hidden">
+      <button data-score="0">0</button>
+      <button data-score="1">1</button>
+      <button data-score="2">2</button>
+      <button data-score="3">3</button>
+      <button data-score="4">4</button>
+      <button data-score="5">5</button>
+    </div>
+    <div style="margin-top:12px; display:flex; gap:8px; justify-content:center">
+      <button id="studyBack" class="ghost">انصراف و بازگشت</button>
+      <button id="studyNext" class="ghost">بعدی (پیش‌فرض)</button>
+    </div>
+    <div id="studyFinishedMsg">خسته نباشید! کارت‌های جلسه تمام شد.</div>
+  </div>
+</div>
+
+<script>
+/* ---------- Data model ---------- 
+data = { decks: [ {id, name, cards: [ {id,q,a,easiness,interval,repetition,due} ] } ] }
+*/
+const LS_KEY = 'flashcart_v1';
+const MAX_IMMEDIATE_ATTEMPTS = 6;
+let data = loadData();
+let selectedDeckId = null;
+
+/* session for deck study */
+let studyQueue = [];
+let currentCard = null;
+let sessionAttempts = {}; // cardId -> attempts this session
+
+/* quick and today indices */
+let quickIndex = 0;
+let todayIndex = 0;
+let todayList = [];
+
+/* UI elements */
+const menuBtn = document.getElementById('menuBtn');
+const menuPanel = document.getElementById('menuPanel');
+const pageDecks = document.getElementById('pageDecks');
+const pageDeckView = document.getElementById('pageDeckView');
+const pageQuick = document.getElementById('pageQuick');
+const pageToday = document.getElementById('pageToday');
+const studyArea = document.getElementById('studyArea');
+const studyInner = document.getElementById('studyInner');
+
+const masterySelect = document.getElementById('masteryScore');
+function masteryScore(){ return parseInt(masterySelect.value,10); }
+
+/* helpers */
+function uid(){ return Math.random().toString(36).slice(2,9); }
+function daysToMs(d){ return d*24*60*60*1000; }
+function todayStart(){ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); }
+
+function loadData(){
+  const raw = localStorage.getItem(LS_KEY);
+  if(!raw){ const seed={decks:[]}; localStorage.setItem(LS_KEY, JSON.stringify(seed)); return seed; }
+  try { return JSON.parse(raw); } catch(e){ console.warn(e); return {decks:[]}; }
+}
+function saveData(){ localStorage.setItem(LS_KEY, JSON.stringify(data)); renderAll(); }
+
+/* SM-2 scheduling */
+function sm2Update(card, quality){
+  // apply algorithm to the persisted card
+  // quality: 0..5
+  if(quality < 3){
+    card.repetition = 0;
+    card.interval = 1;
+  } else {
+    card.repetition = (card.repetition || 0) + 1;
+    if(card.repetition === 1) card.interval = 1;
+    else if(card.repetition === 2) card.interval = 6;
+    else card.interval = Math.round(card.interval * (card.easiness || 2.5));
+    let ef = (card.easiness || 2.5) + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+    if(ef < 1.3) ef = 1.3;
+    card.easiness = ef;
+  }
+  card.due = Date.now() + daysToMs(card.interval || 0);
+}
+
+/* ---------- UI: Menu ---------- */
+menuBtn.onclick = (e) => {
+  menuPanel.style.display = (menuPanel.style.display === 'block') ? 'none' : 'block';
+};
+document.addEventListener('click', (e)=>{
+  if(!menuPanel.contains(e.target) && e.target !== menuBtn) menuPanel.style.display='none';
+});
+
+/* nav */
+document.getElementById('navDecksBtn').onclick = ()=> showPage('decks');
+document.getElementById('navDeckViewBtn').onclick = ()=> showPage('deckview');
+document.getElementById('navQuickBtn').onclick = ()=> showPage('quick');
+document.getElementById('navTodayBtn').onclick = ()=> showPage('today');
+
+function hideAllPages(){ pageDecks.classList.add('hidden'); pageDeckView.classList.add('hidden'); pageQuick.classList.add('hidden'); pageToday.classList.add('hidden'); studyArea.style.display='none'; }
+function showPage(name){
+  hideAllPages();
+  if(name==='decks') pageDecks.classList.remove('hidden');
+  if(name==='deckview') pageDeckView.classList.remove('hidden');
+  if(name==='quick') { pageQuick.classList.remove('hidden'); renderQuick(); }
+  if(name==='today') { pageToday.classList.remove('hidden'); renderToday(); }
+}
+
+/* ---------- Render / Decks ---------- */
+function renderAll(){ renderDecksList(); renderDeckView(); renderQuick(); renderToday(); document.getElementById('maxAttemptsLabel').textContent = MAX_IMMEDIATE_ATTEMPTS; }
+
+function renderDecksList(){
+  const el = document.getElementById('decksList');
+  el.innerHTML = '';
+  data.decks.forEach(deck=>{
+    const wrap = document.createElement('div'); wrap.className='deckItem';
+    const left = document.createElement('div'); left.className='deckMeta';
+    left.innerHTML = `<div><strong>${escapeHtml(deck.name)}</strong><div class="small">کارت‌ها: ${deck.cards.length}</div></div>`;
+    const actions = document.createElement('div');
+    actions.innerHTML = `<button class="ghost" data-id="${deck.id}" data-action="open">باز کردن</button>
+                         <button class="ghost" data-id="${deck.id}" data-action="edit">ویرایش</button>
+                         <button data-id="${deck.id}" data-action="delete" class="icon-btn">حذف</button>`;
+    wrap.appendChild(left); wrap.appendChild(actions);
+    el.appendChild(wrap);
+
+    // collapsible below
+    const coll = document.createElement('div'); coll.className='collapsible';
+    const head = document.createElement('div'); head.className='coll-head';
+    head.innerHTML = `<div><strong>نمایش کارت‌های دِک</strong></div><div class="small">(${deck.cards.length})</div>`;
+    const body = document.createElement('div'); body.className='coll-body hidden';
+    // populate cards list inside body
+    deck.cards.forEach(c=>{
+      const item = document.createElement('div'); item.className='deck-card-item';
+      item.innerHTML = `<div style="flex:1"><div style="font-weight:600">${escapeHtml(firstLine(c.q||'بدون سوال'))}</div><div class="small">${escapeHtml(truncate(c.a||'',80))}</div></div>
+        <div style="display:flex; gap:8px">
+          <button class="ghost" data-deck="${deck.id}" data-card="${c.id}" data-action="edit">ویرایش</button>
+          <button class="ghost" data-deck="${deck.id}" data-card="${c.id}" data-action="delete">حذف</button>
+        </div>`;
+      body.appendChild(item);
+    });
+    coll.appendChild(head); coll.appendChild(body);
+    el.appendChild(coll);
+
+    head.onclick = ()=> body.classList.toggle('hidden');
+
+    // actions handlers
+    actions.querySelectorAll('button[data-action]').forEach(btn=>{
+      btn.onclick = ()=> {
+        const act = btn.getAttribute('data-action'), id = btn.getAttribute('data-id');
+        if(act==='open'){ selectedDeckId = id; showPage('deckview'); renderAll(); }
+        if(act==='delete'){ if(confirm('حذف دِک و تمام کارت‌های آن؟')){ data.decks = data.decks.filter(x=>x.id!==id); saveData(); } }
+        if(act==='edit'){ const d = data.decks.find(x=>x.id===id); const nm = prompt('نام جدید دِک', d.name); if(nm!=null){ d.name = nm; saveData(); } }
+      };
+    });
+
+    // card-level edit/delete in collapsible
+    body.querySelectorAll('button[data-action]').forEach(b=>{
+      b.onclick = ()=>{
+        const act = b.getAttribute('data-action');
+        const deckId = b.getAttribute('data-deck'), cardId = b.getAttribute('data-card');
+        const deckObj = data.decks.find(x=>x.id===deckId);
+        if(!deckObj) return;
+        const cardObj = deckObj.cards.find(x=>x.id===cardId);
+        if(act==='edit'){ const newQ = prompt('ویرایش سوال', cardObj.q); if(newQ==null) return; const newA = prompt('ویرایش پاسخ', cardObj.a); if(newA==null) return; cardObj.q=newQ; cardObj.a=newA; saveData(); }
+        if(act==='delete'){ if(confirm('حذف کارت؟')){ deckObj.cards = deckObj.cards.filter(x=>x.id!==cardId); saveData(); } }
+      };
+    });
+
+  });
+}
+
+/* ---------- Deck View (selected deck) ---------- */
+function renderDeckView(){
+  const title = document.getElementById('deckViewTitle');
+  const list = document.getElementById('deckCardsList');
+  const deck = data.decks.find(x=>x.id===selectedDeckId);
+  if(!deck){ title.textContent = 'مرور دِک — (یک دِک انتخاب کن)'; list.innerHTML=''; document.getElementById('deckDueCount').textContent = 0; return; }
+  title.textContent = 'مرور دِک — ' + deck.name;
+  const due = deck.cards.filter(c=>c.due && c.due <= Date.now()).length;
+  document.getElementById('deckDueCount').textContent = due;
+
+  // collapsible single block for this deck
+  list.innerHTML = '';
+  const showBtn = document.getElementById('openAllCardsBtn');
+  showBtn.onclick = ()=> {
+    const body = document.getElementById('deckCardsList');
+    if(body.dataset.open === '1'){ body.innerHTML=''; body.dataset.open='0'; showBtn.textContent='مشاهدهٔ همه کارت‌ها'; renderDeckView(); }
+    else { body.dataset.open='1'; showBtn.textContent='بستن لیست کارت‌ها'; renderDeckView(); }
+  };
+
+  // When open - show items
+  const open = (document.getElementById('deckCardsList').dataset.open === '1');
+  if(open){
+    deck.cards.forEach(c=>{
+      const div = document.createElement('div'); div.className='deck-card-item';
+      div.innerHTML = `<div style="flex:1"><div style="font-weight:600">${escapeHtml(firstLine(c.q||'بدون سوال'))}</div><div class="small">${escapeHtml(truncate(c.a||'',120))}</div></div>
+        <div style="display:flex; gap:8px">
+          <button class="ghost" data-action="edit" data-card="${c.id}">ویرایش</button>
+          <button class="ghost" data-action="delete" data-card="${c.id}">حذف</button>
+          <button data-action="study" data-card="${c.id}">مرور تک</button>
+        </div>`;
+      list.appendChild(div);
+      // attach handlers
+      div.querySelectorAll('button[data-action]').forEach(b=>{
+        b.onclick = ()=>{
+          const act = b.getAttribute('data-action'), cardId = b.getAttribute('data-card');
+          if(act==='edit'){ const q=prompt('ویرایش سوال', c.q); if(q==null) return; const a=prompt('ویرایش پاسخ', c.a); if(a==null) return; c.q=q; c.a=a; saveData(); }
+          if(act==='delete'){ if(confirm('حذف کارت؟')){ deck.cards = deck.cards.filter(x=>x.id!==cardId); saveData(); } }
+          if(act==='study'){ // study single card immediately
+            sessionAttempts = {}; studyQueue = [{...c}]; showStudyModal(); showStudyNext(); }
+        };
+      });
+    });
+  } else {
+    // if closed - show short summary (first 6)
+    deck.cards.slice(0,6).forEach(c=>{
+      const div = document.createElement('div'); div.className='deck-card-item';
+      div.innerHTML = `<div style="flex:1"><div style="font-weight:600">${escapeHtml(firstLine(c.q||'بدون سوال'))}</div><div class="small">${escapeHtml(truncate(c.a||'',80))}</div></div>
+        <div><button class="ghost" data-action="study" data-card="${c.id}">مرور تک</button></div>`;
+      list.appendChild(div);
+      div.querySelector('button[data-action]').onclick = ()=> { sessionAttempts={}; studyQueue=[{...c}]; showStudyModal(); showStudyNext(); };
+    });
+    if(deck.cards.length>6){ const more = document.createElement('div'); more.className='small'; more.textContent = 'برای دیدن همه کارت‌ها دکمه "مشاهدهٔ همه کارت‌ها" را بزن.'; list.appendChild(more); }
+  }
+
+}
+
+/* add deck / card events */
+document.getElementById('createDeckBtn').onclick = ()=>{
+  const name = document.getElementById('newDeckName').value.trim();
+  if(!name){ alert('نام دِک وارد کنید'); return; }
+  data.decks.push({ id: uid(), name, cards: [] });
+  document.getElementById('newDeckName').value = '';
+  saveData();
+  showPage('decks');
+};
+
+document.getElementById('addCardBtn').onclick = ()=>{
+  const q = document.getElementById('cardQ').value.trim();
+  const a = document.getElementById('cardA').value.trim();
+  if(!selectedDeckId){ alert('ابتدا یک دِک انتخاب کنید یا از صفحه دِک‌ها باز کنید'); return; }
+  if(!q){ alert('متن سوال را وارد کنید'); return; }
+  const deck = data.decks.find(x=>x.id===selectedDeckId);
+  deck.cards.push({ id: uid(), q, a, easiness:2.5, interval:0, repetition:0, due: Date.now() });
+  document.getElementById('cardQ').value=''; document.getElementById('cardA').value='';
+  saveData();
+};
+
+/* ---------- Deck Study (SM-2 session) ---------- */
+document.getElementById('startDeckStudyBtn').onclick = ()=> startDeckStudy();
+
+function startDeckStudy(){
+  sessionAttempts = {};
+  studyQueue = [];
+  const deck = data.decks.find(x=>x.id===selectedDeckId);
+  if(!deck){ alert('یک دِک انتخاب کنید'); return; }
+  const now = Date.now();
+  // get due cards
+  studyQueue = deck.cards.filter(c=>c.due && c.due <= now).map(c=>({...c})); // shallow copies
+  if(studyQueue.length === 0){ alert('هیچ کارتی برای مرور آماده نیست'); return; }
+  showStudyModal();
+  showStudyNext();
+}
+
+function showStudyModal(){
+  studyArea.style.display = 'flex';
+  document.getElementById('ratingBtns').classList.add('hidden');
+  document.getElementById('answer').classList.add('hidden');
+  document.getElementById('showAnswerBtn')?.classList?.remove?.('hidden'); // legacy if exists
+  document.getElementById('studyFinishedMsg').style.display='none';
+}
+
+function hideStudyModal(){ studyArea.style.display = 'none'; }
+
+function showStudyNext(){
+  if(studyQueue.length === 0){
+    document.getElementById('question').textContent = '';
+    document.getElementById('answer').textContent = '';
+    document.getElementById('ratingBtns').classList.add('hidden');
+    document.getElementById('studyFinishedMsg').style.display='block';
+    // finalize: save data and show deck view
+    saveData();
+    setTimeout(()=>{ hideStudyModal(); showPage('deckview'); }, 900);
+    return;
+  }
+  currentCard = studyQueue.shift();
+  document.getElementById('question').textContent = currentCard.q || '(بدون سوال)';
+  document.getElementById('answer').textContent = currentCard.a || '(بدون پاسخ)';
+  document.getElementById('answer').classList.add('hidden');
+  document.getElementById('ratingBtns').classList.add('hidden');
+  document.getElementById('studyFinishedMsg').style.display='none';
+}
+
+/* show answer & rating flow inside modal */
+studyInner.querySelector('#showAnswerBtn')?.remove?.(); // in case older element
+// We'll listen to clicks on rating buttons
+document.getElementById('ratingBtns').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-score]');
+  if(!btn) return;
+  const score = parseInt(btn.getAttribute('data-score'),10);
+  handleStudyAnswer(score);
+});
+
+/* show answer button outside -> but we will show rating directly after showing answer via double-click? 
+   For simplicity: when modal shown, we show "نمایش پاسخ" by enabling the answer when user clicks question. */
+document.getElementById('studyInner').onclick = (e)=>{/* nothing */};
+
+/* Provide explicit handlers: show answer and direct next */
+const showAnswerBtn = document.createElement('button');
+showAnswerBtn.textContent = 'نمایش پاسخ';
+showAnswerBtn.className = 'ghost';
+showAnswerBtn.onclick = ()=>{
+  document.getElementById('answer').classList.remove('hidden');
+  document.getElementById('ratingBtns').classList.remove('hidden');
+};
+studyInner.insertBefore(showAnswerBtn, studyInner.querySelector('#ratingBtns'));
+
+document.getElementById('studyNext').onclick = ()=> {
+  // skip card (treat as neutral? here skip without rating)
+  showStudyNext();
+};
+document.getElementById('studyBack').onclick = ()=> {
+  if(confirm('خروج از مرور؟')){ hideStudyModal(); showPage('deckview'); }
+};
+
+function handleStudyAnswer(score){
+  if(!currentCard) return;
+  // find actual card in persisted data
+  const deck = data.decks.find(x=>x.id===selectedDeckId);
+  if(!deck){ showStudyNext(); return; }
+  const real = deck.cards.find(c=>c.id===currentCard.id) || deck.cards.find(c=>c.q===currentCard.q && c.a===currentCard.a);
+  sessionAttempts[currentCard.id] = (sessionAttempts[currentCard.id]||0) + 1;
+
+  const mastery = masteryScore();
+  // if score < mastery and attempts less than limit -> immediate requeue
+  if(score < mastery && (sessionAttempts[currentCard.id] || 0) < MAX_IMMEDIATE_ATTEMPTS){
+    // requeue current card to front
+    alert('این کارت دوباره همین جلسه پرسیده می‌شود تا زمانی که آن را خیلی آسان اعلام کنید.');
+    // do not apply SM-2 permanently yet; but optionally we could slightly reduce easiness
+    studyQueue.unshift(currentCard);
+    // go to next which will be same
+    showStudyNext();
+    return;
+  }
+
+  // otherwise apply SM-2 permanently
+  if(real){
+    sm2Update(real, score);
+    saveData();
+  }
+  // next
+  showStudyNext();
+}
+
+/* ---------- Quick Review (prev/next) ---------- */
+function renderQuick(){
+  const deck = data.decks.find(x=>x.id===selectedDeckId);
+  const quickTitle = document.getElementById('quickTitle');
+  const meta = document.getElementById('quickMeta');
+  if(!deck){ quickTitle.textContent='مرور سریع — یک دِک انتخاب کن'; document.getElementById('quickQuestion').textContent=''; document.getElementById('quickAnswer').textContent=''; document.getElementById('quickIndexLabel').textContent=''; return; }
+  quickTitle.textContent = 'مرور سریع — ' + deck.name;
+  meta.textContent = `تمام کارت‌های دِک (${deck.cards.length})`;
+  quickIndex = 0;
+  showQuickCard();
+}
+
+function showQuickCard(){
+  const deck = data.decks.find(x=>x.id===selectedDeckId);
+  if(!deck || deck.cards.length===0){ document.getElementById('quickQuestion').textContent='کارت وجود ندارد'; document.getElementById('quickAnswer').classList.add('hidden'); document.getElementById('quickIndexLabel').textContent=''; return; }
+  const c = deck.cards[quickIndex];
+  document.getElementById('quickQuestion').textContent = c.q;
+  document.getElementById('quickAnswer').textContent = c.a;
+  document.getElementById('quickAnswer').classList.add('hidden');
+  document.getElementById('quickIndexLabel').textContent = `${quickIndex+1} / ${deck.cards.length}`;
+}
+document.getElementById('quickShow').onclick = ()=> document.getElementById('quickAnswer').classList.toggle('hidden');
+document.getElementById('quickNext').onclick = ()=>{
+  const deck = data.decks.find(x=>x.id===selectedDeckId); if(!deck) return;
+  quickIndex = Math.min(deck.cards.length-1, quickIndex+1); showQuickCard();
+};
+document.getElementById('quickPrev').onclick = ()=>{
+  const deck = data.decks.find(x=>x.id===selectedDeckId); if(!deck) return;
+  quickIndex = Math.max(0, quickIndex-1); showQuickCard();
+};
+
+/* ---------- Today Review ---------- */
+function renderToday(){
+  // build list of due cards (flattened with deck reference)
+  todayList = [];
+  const now = Date.now();
+  data.decks.forEach(deck=>{
+    deck.cards.forEach(card=>{
+      if(card.due && card.due <= now) todayList.push({deckId:deck.id, deckName:deck.name, card});
+    });
+  });
+  todayIndex = 0;
+  showTodayCard();
+}
+function showTodayCard(){
+  if(todayList.length===0){ document.getElementById('todayQuestion').textContent='کارت آماده‌ای برای امروز وجود ندارد.'; document.getElementById('todayAnswer').classList.add('hidden'); document.getElementById('todayIndexLabel').textContent=''; return; }
+  const entry = todayList[todayIndex];
+  document.getElementById('todayQuestion').textContent = `(${entry.deckName}) ` + (entry.card.q||'(بدون سوال)');
+  document.getElementById('todayAnswer').textContent = entry.card.a||'(بدون پاسخ)';
+  document.getElementById('todayAnswer').classList.add('hidden');
+  document.getElementById('todayIndexLabel').textContent = `${todayIndex+1} / ${todayList.length}`;
+}
+document.getElementById('todayShow').onclick = ()=> document.getElementById('todayAnswer').classList.toggle('hidden');
+document.getElementById('todayNext').onclick = ()=> { if(todayList.length===0) return; todayIndex = Math.min(todayList.length-1, todayIndex+1); showTodayCard(); };
+document.getElementById('todayPrev').onclick = ()=> { if(todayList.length===0) return; todayIndex = Math.max(0, todayIndex-1); showTodayCard(); };
+
+/* ---------- Import / Export ---------- */
+document.getElementById('navExportBtn').onclick = ()=> doExport();
+document.getElementById('exportBtn').onclick = ()=> doExport();
+function doExport(){
+  const json = JSON.stringify(data, null, 2);
+  const blob = new Blob([json], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='flashcart_export.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+document.getElementById('navImportBtn').onclick = ()=> document.getElementById('importFile').click();
+document.getElementById('importBtn').onclick = ()=> document.getElementById('importFile').click();
+document.getElementById('importFile').addEventListener('change', (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    try{
+      const parsed = JSON.parse(ev.target.result);
+      if(parsed.decks && Array.isArray(parsed.decks)){
+        if(confirm('آیا می‌خواهید داده‌های فعلی با فایل وارد شده جایگزین شود؟ OK برای جایگزینی، Cancel برای ادغام')){
+          data = parsed; saveData(); alert('وارد شد');
+        } else {
+          // merge: simply append decks (ensure ids unique by regenerating)
+          parsed.decks.forEach(d=>{
+            d.id = uid();
+            if(Array.isArray(d.cards)) d.cards.forEach(c=>c.id = uid());
+            data.decks.push(d);
+          });
+          saveData(); alert('ادغام انجام شد');
+        }
+      } else alert('فرمت فایل مناسب نیست');
+    } catch(err){ alert('خواندن فایل ممکن نشد: ' + err.message); }
+  };
+  reader.readAsText(f);
+});
+
+/* ---------- Utilities ---------- */
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function firstLine(s){ return String(s||'').split('\n')[0]; }
+function truncate(s,n){ s = String(s||''); return s.length>n ? s.slice(0,n-1)+'…' : s; }
+
+/* init */
+renderAll();
+showPage('decks');
+
+/* register service worker */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=> {
+    navigator.serviceWorker.register('./service-worker.js').then(()=>console.log('sw registered')).catch(()=>console.warn('sw failed'));
+  });
+}
+</script>
+</body>
+</html>
